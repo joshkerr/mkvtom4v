@@ -226,19 +226,24 @@ extract_and_transcode_audio() {
     local audio_codec="$4"
     local work_dir="$5"
 
-    local audio_ext="$audio_codec"
-    local audio_file="${work_dir}/${title}.${audio_ext}"
     local aac_file="${work_dir}/${title}.aac"
 
-    # Extract audio track
-    cecho "     Extracting audio track..."
-    if ! mkvextract tracks "$file" "${audio_track}:${audio_file}" &>> "$log_file"; then
-        cecho_error "     Failed to extract audio track"
-        return 1
-    fi
+    # If already AAC, extract directly to .aac file
+    if [[ "$audio_codec" == "aac" ]]; then
+        cecho "     Extracting audio track (AAC passthrough)..."
+        if ! mkvextract tracks "$file" "${audio_track}:${aac_file}" &>> "$log_file"; then
+            cecho_error "     Failed to extract audio track"
+            return 1
+        fi
+    else
+        # Extract to original format, then transcode
+        local audio_file="${work_dir}/${title}.${audio_codec}"
+        cecho "     Extracting audio track..."
+        if ! mkvextract tracks "$file" "${audio_track}:${audio_file}" &>> "$log_file"; then
+            cecho_error "     Failed to extract audio track"
+            return 1
+        fi
 
-    # Transcode to AAC if needed
-    if [[ "$audio_codec" != "aac" ]]; then
         cecho "     Transcoding ${audio_codec^^} to AAC at ${AUDIO_BITRATE}..."
         if ! ffmpeg -y -i "$audio_file" -c:a aac -b:a "$AUDIO_BITRATE" "$aac_file" &>> "$log_file"; then
             cecho_error "     Failed to transcode audio"
@@ -246,8 +251,6 @@ extract_and_transcode_audio() {
             return 1
         fi
         rm -f "$audio_file"
-    else
-        mv "$audio_file" "$aac_file"
     fi
 
     return 0
